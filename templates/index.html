@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Dementia XAI (Audio)</title>
+  <style>
+    body { font-family: Arial; margin: 20px; }
+    input { margin: 6px 0; padding: 6px; }
+    button { margin: 6px 6px 6px 0; padding: 8px 12px; }
+    .card { border: 1px solid #ddd; padding: 12px; border-radius: 10px; max-width: 520px; }
+  </style>
+</head>
+<body>
+
+<h2>Dementia Screening (Audio-Enhanced)</h2>
+
+<div class="card">
+  <h3>Voice Test</h3>
+  <button onclick="startRecording()">Start Recording</button>
+  <button onclick="stopRecording()">Stop Recording</button>
+  <p id="audioStatus">No audio captured</p>
+</div>
+
+<div class="card">
+  <h3>Inputs</h3>
+  <input id="age" placeholder="Age" />
+  <input id="mmse" placeholder="MMSE" />
+  <input id="moca" placeholder="MoCA" />
+  <button onclick="submitData()">Predict</button>
+</div>
+
+<div class="card">
+  <h3>Result</h3>
+  <pre id="result"></pre>
+</div>
+
+<script>
+let recorder, chunks = [];
+window.audioFeatures = { speech_speed: 0, audio_energy: 0 };
+
+async function startRecording() {
+  chunks = [];
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  recorder = new MediaRecorder(stream);
+  recorder.ondataavailable = e => chunks.push(e.data);
+  recorder.start();
+  document.getElementById("audioStatus").innerText = "Recording...";
+}
+
+function stopRecording() {
+  if (!recorder) return;
+  recorder.stop();
+  recorder.onstop = async () => {
+    const blob = new Blob(chunks, { type: 'audio/webm' });
+    const formData = new FormData();
+    formData.append("audio", blob, "audio.webm");
+
+    const res = await fetch("/api/audio", { method: "POST", body: formData });
+    const data = await res.json();
+    window.audioFeatures = data;
+    document.getElementById("audioStatus").innerText =
+      "Captured: speed=" + (data.speech_speed||0).toFixed(1) +
+      ", energy=" + (data.audio_energy||0).toFixed(4);
+  };
+}
+
+async function submitData() {
+  const payload = {
+    age: parseFloat(document.getElementById("age").value || 0),
+    mmse: parseFloat(document.getElementById("mmse").value || 0),
+    moca: parseFloat(document.getElementById("moca").value || 0),
+    speech_speed: window.audioFeatures.speech_speed || 0,
+    audio_energy: window.audioFeatures.audio_energy || 0
+  };
+
+  const res = await fetch("/api/predict", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  document.getElementById("result").innerText = JSON.stringify(data, null, 2);
+}
+</script>
+
+</body>
+</html>
